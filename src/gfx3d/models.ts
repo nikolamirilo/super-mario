@@ -153,17 +153,38 @@ function makeHat(style: HatStyle, headR: number): { hat: THREE.Group; spinner?: 
       }
       break;
     }
+    case 'snapback': {
+      // Black structured baseball cap: dome crown, button, base ring, two-piece curved brim
+      const c = 0x111118;
+      const cl = shade(c, 0.22);
+      // dome crown
+      g.add(hairShell(headR * 1.08, c, 1.1, { y: 0.02 }));
+      // crown button
+      g.add(cyl(0.028, 0.022, 0.04, cl, { y: headR * 1.1 + 0.014 }));
+      // base ring / bill connector
+      g.add(cyl(headR * 1.07, headR * 1.1, 0.072, shade(c, -0.06), { y: 0.036 }));
+      // brim inner section (flat)
+      g.add(box(headR * 1.85, 0.042, headR * 0.68, cl, { z: headR * 0.87, y: 0.024 }));
+      // brim outer section (slightly angled down)
+      g.add(box(headR * 1.78, 0.034, headR * 0.7, cl, { z: headR * 1.5, y: 0.008, rx: 0.14 }));
+      // brim underside
+      g.add(box(headR * 1.82, 0.018, headR * 0.64, 0x1e1a12, { z: headR * 0.89, y: 0.013 }));
+      break;
+    }
     case 'sajkaca': {
-      // Traditional Serbian šajkača – dark-navy soft peaked cap with front visor and centre crease
-      const c = 0x1a2844;
-      // base band
-      g.add(cyl(headR * 1.06, headR * 1.08, 0.09, shade(c, -0.06), { y: 0.045 }));
-      // flat oblong crown (wider front-to-back than side-to-side)
-      g.add(box(headR * 1.28, 0.11, headR * 1.9, c, { y: 0.14 }));
-      // centre crease running front-to-back
-      g.add(box(0.045, 0.055, headR * 1.85, shade(c, -0.2), { y: 0.175 }));
-      // short front visor/peak
-      g.add(box(headR * 1.5, 0.035, headR * 0.52, shade(c, -0.12), { z: headR * 0.86, y: 0.025, rx: 0.14 }));
+      // Serbian šajkača garrison cap: tall olive body, two fabric panels folding to centre ridge, badge
+      const c = 0x5c6644;
+      // main body – tall cylinder wrapping the head
+      g.add(cyl(headR * 1.1, headR * 1.12, 0.21, c, { y: 0.105 }));
+      // left top-fabric panel angled to centre
+      g.add(box(headR * 1.12, 0.05, headR * 2.12, shade(c, 0.07), { x: -headR * 0.37, y: 0.24, rz: 0.4 }));
+      // right top-fabric panel angled to centre
+      g.add(box(headR * 1.12, 0.05, headR * 2.12, shade(c, 0.07), { x: headR * 0.37, y: 0.24, rz: -0.4 }));
+      // centre ridge seam running front-to-back
+      g.add(box(0.038, 0.04, headR * 2.05, shade(c, -0.14), { y: 0.278 }));
+      // badge on front-right (silver disc + inner detail)
+      g.add(sph(0.068, 0xb0b8a8, { x: headR * 0.3, y: 0.1, z: headR * 1.08, sz: 0.26 }));
+      g.add(sph(0.042, 0xd0d8c8, { x: headR * 0.3, y: 0.1, z: headR * 1.1, sz: 0.3 }));
       break;
     }
     case 'slumm': {
@@ -191,8 +212,9 @@ const HAT_BASE: Record<HatStyle, number> = {
   pirate: 0.36,
   cowboy: 0.55,
   jester: 0.56,
-  sajkaca: 0.4,
-  slumm: 0.32
+  sajkaca: 0.44,
+  slumm: 0.32,
+  snapback: 0.36
 };
 
 const HAIR_PAD: Record<HairStyle, number> = {

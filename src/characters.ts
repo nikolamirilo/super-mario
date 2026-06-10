@@ -25,7 +25,8 @@ export type HatStyle =
   | 'cowboy' // wide-brim western hat
   | 'jester' // three-pointed fool's cap with bells
   | 'sajkaca' // traditional Serbian military/folk cap
-  | 'slumm'; // slouchy urban beanie
+  | 'slumm' // slouchy urban beanie
+  | 'snapback'; // structured baseball cap
 
 export interface CharacterDef {
   id: string;
@@ -90,7 +91,7 @@ export const CHARACTERS: CharacterDef[] = [
     beardColor: 0x261c12,
     stubble: true,
     smile: true,
-    hat: 'jester',
+    hat: 'snapback',
     shirt: 'zip',
     shirtColor: 0x1c1c22,
     shirtAccent: 0xf4f4f0,
