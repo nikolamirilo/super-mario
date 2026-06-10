@@ -17,6 +17,8 @@ export const PHYSICS = {
   jumpVel: 332,
   jumpRunBonus: 46, // extra jump velocity at full run speed
   jumpCutFactor: 0.42, // velocity multiplier when jump released while rising
+  airJumps: 1, // extra mid-air jumps (double jump)
+  doubleJumpVel: 310, // mid-air jump velocity (slightly below ground jump)
   coyoteMs: 90,
   bufferMs: 130,
   stompBounce: 215,

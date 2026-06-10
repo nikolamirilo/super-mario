@@ -99,7 +99,17 @@ export function makeHero(power: PowerState): THREE.Group {
   const body = new THREE.Group();
   body.add(legL, legR, armL, armR, torso, head);
 
-  return group({ body, legL, legR, armL, armR, torso, head }, body);
+  // flip pivot at the body's center of mass so the double-jump somersault
+  // spins in place instead of sweeping around the feet
+  const pivot = heroHeight(power) * 0.45;
+  const flip = new THREE.Group();
+  flip.position.y = pivot;
+  body.position.y = -pivot;
+  flip.add(body);
+
+  const g = group({ body, flip, legL, legR, armL, armR, torso, head }, flip);
+  g.userData.flipPivot = pivot;
+  return g;
 }
 
 /** Total model height per power state (for poses/effects). */

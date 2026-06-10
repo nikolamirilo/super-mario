@@ -30,6 +30,7 @@ npm test
 | --- | --- | --- |
 | Move | Arrow keys / A, D | Left / Right buttons |
 | Jump (hold = higher) | Space, Z, W or Up | A button |
+| Double jump (press again mid-air) | Space, Z, W or Up | A button |
 | Run / throw fireball | Shift or X | B button |
 | Crouch / enter warp pipe | Down or S | Down button |
 | Pause | P or Esc | Pause button |
@@ -52,7 +53,7 @@ On-screen touch controls appear automatically on phones and tablets.
 
 ## Game mechanics
 
-Movement: acceleration and skidding, walk/run speeds, variable jump height, coyote time, jump buffering, wall slide + wall jump, crouching, swim physics in water levels, slippery ice friction, springs, camera lookahead with deadzone.
+Movement: acceleration and skidding, walk/run speeds, variable jump height, double jump with a mid-air somersault (recharged by landing, wall jumps, stomps and springs), coyote time, jump buffering, wall slide + wall jump, crouching, swim physics in water levels, slippery ice friction, springs, camera lookahead with deadzone.
 
 Power-ups: mushroom (grow), fire flower (throw bouncing fireballs), star (invincibility + music speed-up), 1-up mushrooms, 100 coins = extra life.
 

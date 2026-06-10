@@ -2,7 +2,7 @@
 // the WebAudio API at runtime. No audio files are shipped.
 
 export type SfxName =
-  | 'jump' | 'coin' | 'stomp' | 'kick' | 'powerup' | 'powerdown' | '1up'
+  | 'jump' | 'jump2' | 'coin' | 'stomp' | 'kick' | 'powerup' | 'powerdown' | '1up'
   | 'fireball' | 'break' | 'bump' | 'die' | 'flag' | 'warp' | 'spring'
   | 'splash' | 'shoot' | 'bosshit' | 'bossdie' | 'victory' | 'pause' | 'select';
 
@@ -152,6 +152,7 @@ class AudioEngine {
     if (!this.ctx) return;
     switch (name) {
       case 'jump': this.beep(180, 560, 0.18, 'square', 0.22); break;
+      case 'jump2': this.beep(300, 880, 0.16, 'square', 0.2); this.beep(440, 660, 0.08, 'triangle', 0.12, 0.04); break;
       case 'coin': this.beep(988, 988, 0.08, 'square', 0.2); this.beep(1319, 1319, 0.3, 'square', 0.2, 0.08); break;
       case 'stomp': this.noise(0.1, 0.25); this.beep(280, 60, 0.15, 'triangle', 0.3); break;
       case 'kick': this.beep(700, 200, 0.1, 'square', 0.22); break;

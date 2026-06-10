@@ -13,6 +13,9 @@ import { makeHero, partsOf } from '../gfx3d/models';
 
 type Pose = 'idle' | 'run' | 'jump' | 'crouch' | 'swim' | 'dead';
 
+/** Duration of the double-jump somersault. */
+const FLIP_MS = 420;
+
 export class Player extends Entity {
   power: PowerState = 'small';
   alive = true;
@@ -27,6 +30,8 @@ export class Player extends Entity {
   private coyoteUntil = 0;
   private jumpBufferUntil = 0;
   private jumpCutDone = true;
+  private airJumpsUsed = 0;
+  private flipT = 0;
   private wasInWater = false;
   private skidding = false;
   private dustTimer = 0;
@@ -137,11 +142,13 @@ export class Player extends Entity {
 
   bounce(strong: boolean): void {
     this.body.vy = strong ? -P.stompBounceHeld : -P.stompBounce;
+    this.airJumpsUsed = 0; // stomping recharges the double jump
   }
 
   springLaunch(): void {
     this.body.vy = -P.springVel;
     this.jumpCutDone = true; // springs are full launches
+    this.airJumpsUsed = 0;
     audio.sfx('spring');
   }
 
@@ -218,16 +225,23 @@ export class Player extends Entity {
 
     // --- Jumping ---
     const jumpPressedNow = inp.jumpPressed();
-    if (grounded) this.coyoteUntil = time + P.coyoteMs;
+    if (grounded) {
+      this.coyoteUntil = time + P.coyoteMs;
+      this.airJumpsUsed = 0;
+    }
     if (jumpPressedNow) this.jumpBufferUntil = time + P.bufferMs;
 
     if (this.inWater) {
+      this.airJumpsUsed = 0;
       if (jumpPressedNow) {
         body.vy = -P.swimVel;
         audio.sfx('jump');
         this.ctx.fx.bubble(this.x, this.y - 10);
       }
     } else {
+      const pushingWall =
+        (body.blocked.left && wantLeft) || (body.blocked.right && wantRight);
+      const wallSliding = !grounded && pushingWall && body.vy > 0;
       const canJump = grounded || time < this.coyoteUntil;
       if (time < this.jumpBufferUntil && canJump) {
         const speedFactor = Math.min(1, Math.abs(body.vx) / P.maxRun);
@@ -236,6 +250,18 @@ export class Player extends Entity {
         this.coyoteUntil = 0;
         this.jumpCutDone = false;
         audio.sfx('jump');
+      } else if (
+        // double jump: mid-air, no wall in reach (wall jump takes priority)
+        time < this.jumpBufferUntil && !canJump && !wallSliding &&
+        this.airJumpsUsed < P.airJumps
+      ) {
+        this.airJumpsUsed += 1;
+        body.vy = -P.doubleJumpVel;
+        this.jumpBufferUntil = 0;
+        this.jumpCutDone = false;
+        this.flipT = FLIP_MS;
+        audio.sfx('jump2');
+        this.ctx.fx.dust(this.x, this.y - 6, 6);
       }
       // variable jump height
       if (!this.jumpCutDone && !inp.jumpHeld() && body.vy < -60) {
@@ -245,9 +271,7 @@ export class Player extends Entity {
       if (body.vy >= 0) this.jumpCutDone = true;
 
       // --- Wall slide and wall jump ---
-      const pushingWall =
-        (body.blocked.left && wantLeft) || (body.blocked.right && wantRight);
-      if (!grounded && pushingWall && body.vy > 0) {
+      if (wallSliding) {
         if (body.vy > P.wallSlideMaxFall) body.vy = P.wallSlideMaxFall;
         this.dustTimer -= delta;
         if (this.dustTimer <= 0) {
@@ -261,6 +285,7 @@ export class Player extends Entity {
           this.facing = away as 1 | -1;
           this.jumpBufferUntil = 0;
           this.jumpCutDone = false;
+          this.airJumpsUsed = 0; // wall contact recharges the double jump
           audio.sfx('jump');
         }
       }
@@ -302,11 +327,24 @@ export class Player extends Entity {
   private animate(pose: Pose, time: number, delta: number): void {
     const parts = partsOf(this.model);
     const body = parts.body as THREE.Group;
+    const flip = parts.flip as THREE.Group;
     const legL = parts.legL as THREE.Group;
     const legR = parts.legR as THREE.Group;
     const armL = parts.armL as THREE.Group;
     const armR = parts.armR as THREE.Group;
     const head = parts.head as THREE.Group;
+    const pivot = (this.model.userData.flipPivot as number) ?? 0.65;
+
+    // double-jump somersault (spins around the body center)
+    if (this.flipT > 0 && pose === 'jump') {
+      this.flipT = Math.max(0, this.flipT - delta);
+      const progress = 1 - this.flipT / FLIP_MS;
+      flip.rotation.z = -this.facing * progress * Math.PI * 2;
+    } else {
+      this.flipT = 0;
+      flip.rotation.z = 0;
+    }
+    flip.position.y = pivot;
 
     if (pose === 'dead') {
       // knocked onto his back, slowly spinning as he flies off
@@ -325,7 +363,7 @@ export class Player extends Entity {
 
     body.rotation.z = 0;
     body.rotation.x = 0;
-    body.position.y = 0;
+    body.position.y = -pivot;
     body.scale.y += (1 - body.scale.y) * 0.3;
 
     if (pose === 'run') {
@@ -335,8 +373,8 @@ export class Player extends Entity {
       legR.rotation.x = -s * 0.95;
       armL.rotation.x = -s * 0.8;
       armR.rotation.x = s * 0.8;
-      body.position.y = Math.abs(Math.cos(this.runPhase * Math.PI * 2)) * 0.05;
-      body.rotation.z = this.skidding ? this.facing * 0.3 : -this.facing * 0.0;
+      body.position.y = -pivot + Math.abs(Math.cos(this.runPhase * Math.PI * 2)) * 0.05;
+      body.rotation.z = this.skidding ? this.facing * 0.3 : 0;
       head.rotation.x = 0;
       if (this.skidding) {
         legL.rotation.x = 0.7;
