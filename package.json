@@ -1,0 +1,23 @@
+{
+  "name": "super-pixel-bros",
+  "private": true,
+  "version": "1.0.0",
+  "description": "A production-ready Mario-style 3D platformer with 10 levels, built with Three.js + TypeScript",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/three": "^0.184.1",
+    "typescript": "^5.8.0",
+    "vite": "^6.3.0",
+    "vitest": "^3.1.0"
+  },
+  "dependencies": {
+    "three": "^0.184.0"
+  }
+}
