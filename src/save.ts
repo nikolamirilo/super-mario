@@ -11,6 +11,7 @@ export interface SaveData {
   best: (BestResult | null)[];
   muted: boolean;
   beaten: boolean; // game completed at least once
+  character: string; // selected playable character id
 }
 
 function defaults(): SaveData {
@@ -18,7 +19,8 @@ function defaults(): SaveData {
     unlocked: 1,
     best: Array.from({ length: LEVEL_COUNT }, () => null),
     muted: false,
-    beaten: false
+    beaten: false,
+    character: 'nikola'
   };
 }
 
@@ -89,6 +91,12 @@ class SaveManager {
   setMuted(m: boolean): void {
     const d = this.get();
     d.muted = m;
+    this.save(d);
+  }
+
+  setCharacter(id: string): void {
+    const d = this.get();
+    d.character = id;
     this.save(d);
   }
 

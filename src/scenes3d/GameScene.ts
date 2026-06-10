@@ -241,6 +241,13 @@ export class GameScene implements GameSceneLike, TileLookup {
         const cx = c * TILE + 8;
         const feet = (r + 1) * TILE;
         switch (ch) {
+          case '-': {
+            if (c > 0 && map[r][c - 1] === '-') break; // run handled at first tile
+            let len = 1;
+            while (c + len < cols && map[r][c + len] === '-') len++;
+            this.physics.addBox(new SolidBox(c * TILE, r * TILE, len * TILE, TILE, 'oneway'));
+            break;
+          }
           case 'B': this.addBlock(r, c, 'brick'); break;
           case 'k': this.addBlock(r, c, 'multicoin'); break;
           case '?': this.addBlock(r, c, 'question', 'coin'); break;

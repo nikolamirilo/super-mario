@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { PowerState } from '../types';
+import { CharacterDef, CLASSIC_BRO, HairStyle, HatStyle } from '../characters';
 import { box, cone, cyl, decal, mat, shade, sph, torus } from './common';
 
 export type Parts = Record<string, THREE.Object3D>;
@@ -33,14 +34,363 @@ export const HERO_COLORS = {
 // Hero
 // -----------------------------------------------------------------------------
 
+/** Shell of hair hugging the skull (partial sphere). */
+function hairShell(
+  r: number,
+  color: number,
+  thetaLength: number,
+  o: { y?: number; sy?: number; sx?: number; sz?: number; opacity?: number } = {}
+): THREE.Mesh {
+  const g = new THREE.SphereGeometry(r, 16, 10, 0, Math.PI * 2, 0, thetaLength);
+  const m = new THREE.Mesh(g, mat(color, { flat: true, opacity: o.opacity ?? 1 }));
+  m.position.y = o.y ?? 0;
+  m.scale.set(o.sx ?? 1, o.sy ?? 1, o.sz ?? 1);
+  m.castShadow = true;
+  return m;
+}
+
+/** Lower-face shell used for full beards and stubble. */
+function jawShell(
+  r: number,
+  color: number,
+  thetaStart: number,
+  thetaLength: number,
+  opacity = 1
+): THREE.Mesh {
+  const g = new THREE.SphereGeometry(r, 16, 8, 0, Math.PI * 2, thetaStart, thetaLength);
+  const m = new THREE.Mesh(g, mat(color, { flat: true, opacity }));
+  m.castShadow = true;
+  return m;
+}
+
+/** Signature funny hats, built from primitives. */
+function makeHat(style: HatStyle, headR: number): { hat: THREE.Group; spinner?: THREE.Object3D } {
+  const g = new THREE.Group();
+  let spinner: THREE.Object3D | undefined;
+
+  switch (style) {
+    case 'propeller': {
+      // snug beanie hugging the skull
+      g.add(hairShell(headR * 1.04, 0xe03c28, 1.3));
+      g.add(hairShell(headR * 1.05, 0xf8d020, 0.6, { sx: 0.55 }));
+      g.add(cyl(0.025, 0.025, 0.12, 0x6a6a72, { y: headR * 1.0 }));
+      const prop = new THREE.Group();
+      prop.add(box(0.42, 0.02, 0.06, 0x3878e8, { castShadow: false }));
+      prop.add(box(0.06, 0.02, 0.42, 0xf8d020, { castShadow: false }));
+      prop.add(sph(0.035, 0xe03c28, {}));
+      prop.position.y = headR * 1.0 + 0.08;
+      g.add(prop);
+      spinner = prop;
+      break;
+    }
+    case 'tophat': {
+      g.add(cyl(headR * 1.18, headR * 1.18, 0.04, 0x1a1a1e, { y: 0.02 }));
+      g.add(cyl(headR * 0.7, headR * 0.74, 0.46, 0x1a1a1e, { y: 0.26 }));
+      g.add(cyl(headR * 0.72, headR * 0.76, 0.09, 0xb02838, { y: 0.08 }));
+      break;
+    }
+    case 'party': {
+      const tilt = 0.18;
+      const cone1 = cone(0.16, 0.36, 0x2878e8, { y: 0.16, rz: tilt });
+      g.add(cone1);
+      for (const [dy, dx] of [[0.06, 0.05], [0.16, -0.04], [0.26, 0.02]]) {
+        g.add(sph(0.028, 0xf8d020, { x: dx - dy * tilt, y: dy + 0.02, z: 0.12 - dy * 0.25, castShadow: false }));
+      }
+      g.add(sph(0.05, 0xf85878, { x: -0.062, y: 0.36, castShadow: false }));
+      break;
+    }
+    case 'viking': {
+      g.add(hairShell(headR * 1.06, 0x9aa0ac, 1.05));
+      g.add(cyl(headR * 1.07, headR * 1.07, 0.07, 0x6a707c, { y: 0.04 }));
+      g.add(sph(0.04, 0xc8a020, { z: headR * 1.02, y: 0.04 }));
+      for (const sx of [-1, 1]) {
+        const horn = cone(0.075, 0.3, 0xf0e8d8, {
+          x: sx * headR * 0.92, y: 0.16, rz: -sx * 0.85
+        });
+        g.add(horn);
+        g.add(sph(0.045, 0xd8c8a8, { x: sx * headR * 1.04, y: 0.07 }));
+      }
+      break;
+    }
+    case 'pirate': {
+      g.add(hairShell(headR * 1.06, 0x20202a, 1.1));
+      const brim = cyl(headR * 1.32, headR * 1.32, 0.045, 0x20202a, { y: 0.05 });
+      brim.scale.z = 0.78;
+      g.add(brim);
+      // folded-up front
+      g.add(box(0.52, 0.2, 0.05, 0x20202a, { z: headR * 0.88, y: 0.16, rx: -0.18 }));
+      g.add(box(0.52, 0.03, 0.052, 0xc8a020, { z: headR * 0.9, y: 0.075, rx: -0.18 }));
+      g.add(sph(0.045, 0xf4f4f0, { z: headR * 0.95, y: 0.17, sz: 0.5 }));
+      g.add(box(0.09, 0.022, 0.03, 0xf4f4f0, { z: headR * 0.95, y: 0.1 }));
+      break;
+    }
+    case 'cowboy': {
+      const brim = cyl(headR * 1.42, headR * 1.46, 0.04, 0xc08c4c, { y: 0.01 });
+      brim.scale.z = 0.8;
+      g.add(brim);
+      // gently upturned edges
+      const curlL = cyl(headR * 0.5, headR * 0.5, 0.04, 0xc08c4c, { x: -headR * 1.18, y: 0.07, rz: -0.55 });
+      const curlR = cyl(headR * 0.5, headR * 0.5, 0.04, 0xc08c4c, { x: headR * 1.18, y: 0.07, rz: 0.55 });
+      curlL.scale.z = 0.8;
+      curlR.scale.z = 0.8;
+      g.add(curlL, curlR);
+      g.add(sph(headR * 0.78, 0xc08c4c, { y: 0.14, sy: 0.72 }));
+      g.add(cyl(headR * 0.8, headR * 0.82, 0.07, 0x6a4424, { y: 0.05 }));
+      break;
+    }
+    case 'jester': {
+      g.add(cyl(headR * 1.04, headR * 1.06, 0.1, 0xc8a020, { y: 0.03 }));
+      const spikes: [number, number, number][] = [
+        [0, 0.9, 0x8a30b8], [-1, 0.55, 0x2e8c38], [1, 0.55, 0xc03040]
+      ];
+      for (const [dir, h, col] of spikes) {
+        const tipX = dir * (0.1 + h * 0.32);
+        const tipY = 0.1 + h * 0.32 - Math.abs(dir) * h * 0.1;
+        g.add(cone(0.1, h * 0.42, col, {
+          x: dir * 0.12, y: 0.08 + h * 0.18, rz: -dir * 0.75
+        }));
+        g.add(sph(0.038, 0xf8d020, { x: tipX, y: tipY, castShadow: false }));
+      }
+      break;
+    }
+    case 'sajkaca': {
+      // Traditional Serbian šajkača – dark-navy soft peaked cap with front visor and centre crease
+      const c = 0x1a2844;
+      // base band
+      g.add(cyl(headR * 1.06, headR * 1.08, 0.09, shade(c, -0.06), { y: 0.045 }));
+      // flat oblong crown (wider front-to-back than side-to-side)
+      g.add(box(headR * 1.28, 0.11, headR * 1.9, c, { y: 0.14 }));
+      // centre crease running front-to-back
+      g.add(box(0.045, 0.055, headR * 1.85, shade(c, -0.2), { y: 0.175 }));
+      // short front visor/peak
+      g.add(box(headR * 1.5, 0.035, headR * 0.52, shade(c, -0.12), { z: headR * 0.86, y: 0.025, rx: 0.14 }));
+      break;
+    }
+    case 'slumm': {
+      // Slouchy urban beanie with rolled cuff drooping to one side
+      const c = 0x28282e;
+      // rolled cuff
+      g.add(cyl(headR * 1.06, headR * 1.08, 0.1, shade(c, 0.14), { y: 0.05 }));
+      // main dome – slightly squashed
+      g.add(sph(headR * 1.04, c, { y: headR * 0.48, sy: 0.76, sx: 0.94 }));
+      // drooping excess fabric to one side
+      g.add(sph(0.17, c, { x: 0.14, y: headR * 0.64, sy: 0.6, sz: 0.82 }));
+      break;
+    }
+  }
+
+  return { hat: g, spinner };
+}
+
+/** Hat seat = style base height + padding for the hair underneath. */
+const HAT_BASE: Record<HatStyle, number> = {
+  propeller: 0.3,
+  tophat: 0.73,
+  party: 0.58,
+  viking: 0.68,
+  pirate: 0.36,
+  cowboy: 0.55,
+  jester: 0.56,
+  sajkaca: 0.4,
+  slumm: 0.32
+};
+
+const HAIR_PAD: Record<HairStyle, number> = {
+  cap: 0.05,
+  bald: 0,
+  buzz: 0.04,
+  fade: 0.04,
+  shortgray: 0.05,
+  spiky: 0.1,
+  swept: 0.32,
+  volume: 0.55
+};
+
+/** Build a character head from its feature description. */
+function makeCustomHead(def: CharacterDef, headR: number, headY: number): THREE.Group {
+  const head = new THREE.Group();
+  const skull = new THREE.Group();
+  const skin = def.skin;
+  const hc = def.hairColor;
+  const bc = def.beardColor;
+  const fw = def.faceWidth ?? 1;
+  const fl = def.faceLength ?? 1;
+  const brow = def.browWeight ?? 1;
+  const noseS = def.noseSize ?? 1;
+  const earS = def.earSize ?? 1;
+  const iris = def.eyeColor ?? 0x5a3a22;
+
+  // face + ears
+  skull.add(sph(headR, skin, {}));
+  skull.add(sph(0.055 * earS, skin, { x: -headR * 0.97, sz: 0.7, sy: 1.2 }));
+  skull.add(sph(0.055 * earS, skin, { x: headR * 0.97, sz: 0.7, sy: 1.2 }));
+
+  // eyes: white + colored iris + pupil
+  for (const sx of [-1, 1]) {
+    skull.add(sph(0.048, 0xfdfdfd, { x: sx * 0.1, y: 0.05, z: headR * 0.82, sz: 0.5 }));
+    skull.add(sph(0.024, iris, { x: sx * 0.1, y: 0.05, z: headR * 0.9, sz: 0.55 }));
+    skull.add(sph(0.012, 0x141414, { x: sx * 0.1, y: 0.05, z: headR * 0.94 }));
+  }
+
+  // brows (weight gives a lot of the likeness)
+  const browCol = def.hair === 'bald' ? bc : hc;
+  skull.add(box(0.1 + brow * 0.015, 0.025 * brow, 0.035, browCol, { x: -0.1, y: 0.115, z: headR * 0.89, rz: 0.1 }));
+  skull.add(box(0.1 + brow * 0.015, 0.025 * brow, 0.035, browCol, { x: 0.1, y: 0.115, z: headR * 0.89, rz: -0.1 }));
+
+  // nose
+  skull.add(sph(0.06 * noseS, shade(skin, -0.07), { y: -0.035, z: headR * 0.96, sy: 1.3, sz: 0.85 }));
+
+  // mouth (own geometry: the cached torus helper must not be re-shaped)
+  if (def.smile) {
+    const smileGeo = new THREE.TorusGeometry(0.045, 0.011, 8, 12, Math.PI * 0.8);
+    const smile = new THREE.Mesh(smileGeo, mat(0x8a5040, { flat: true }));
+    smile.position.set(0, -0.115, headR * 0.9);
+    smile.rotation.z = Math.PI + Math.PI * 0.1;
+    smile.scale.x = 1.15;
+    smile.castShadow = false;
+    skull.add(smile);
+  } else if (def.beard !== 'full') {
+    skull.add(box(0.1, 0.022, 0.03, shade(skin, -0.35), { y: -0.135, z: headR * 0.9 }));
+  }
+
+  // light stubble underlay (also used by the dedicated stubble beard style)
+  if (def.stubble || def.beard === 'stubble') {
+    const stCol =
+      def.beard === 'stubble'
+        ? bc
+        : new THREE.Color(bc).lerp(new THREE.Color(skin), 0.3).getHex();
+    const st = jawShell(headR * 1.012, stCol, 1.7, 0.85, 0.38);
+    st.position.set(0, 0.005, 0.012);
+    skull.add(st);
+  }
+
+  // hair
+  switch (def.hair) {
+    case 'buzz':
+      skull.add(hairShell(headR * 1.03, hc, 1.02, { sy: 0.98 }));
+      break;
+    case 'spiky': {
+      // short messy crop: dense little tufts instead of punk spikes
+      skull.add(hairShell(headR * 1.04, hc, 0.98));
+      const tufts: [number, number, number, number][] = [
+        [0, 0.27, 0.06, 0.1], [-0.1, 0.25, 0.1, -0.18], [0.1, 0.25, 0.09, 0.2],
+        [-0.06, 0.26, -0.05, -0.1], [0.06, 0.26, -0.07, 0.14], [0, 0.25, 0.15, 0],
+        [-0.13, 0.22, 0.02, -0.3], [0.13, 0.22, 0.0, 0.3]
+      ];
+      for (const [tx, ty, tz, rz] of tufts) {
+        skull.add(box(0.07, 0.085, 0.07, hc, { x: tx, y: ty, z: tz, rz, rx: tz * 0.8 }));
+      }
+      break;
+    }
+    case 'swept': {
+      // quiff: volume swept up and back off the forehead
+      skull.add(hairShell(headR * 1.06, hc, 1.24, { y: 0.01, sy: 1.0 }));
+      skull.add(sph(0.16, hc, { x: -0.02, y: headR * 0.82, z: headR * 0.4, sx: 1.5, sy: 0.72, sz: 1.0 }));
+      skull.add(sph(0.12, hc, { x: 0.08, y: headR * 0.9, z: headR * 0.1, sx: 1.5, sy: 0.6 }));
+      break;
+    }
+    case 'volume': {
+      skull.add(hairShell(headR * 1.16, hc, 1.16, { y: 0.03 }));
+      skull.add(sph(0.15, hc, { x: -0.14, y: headR * 0.88, z: 0.04 }));
+      skull.add(sph(0.15, hc, { x: 0.13, y: headR * 0.92, z: -0.02 }));
+      skull.add(sph(0.13, hc, { x: 0, y: headR * 1.0, z: 0.1 }));
+      skull.add(sph(0.12, hc, { x: -headR * 0.82, y: headR * 0.35, z: -0.05 }));
+      skull.add(sph(0.12, hc, { x: headR * 0.82, y: headR * 0.35, z: -0.05 }));
+      // wavy fringe resting just above the glasses
+      skull.add(sph(0.12, hc, { x: -0.07, y: headR * 0.6, z: headR * 0.6, sx: 1.7, sy: 0.55 }));
+      break;
+    }
+    case 'fade': {
+      // faded sides blend toward the skin tone (clipper-short hair)
+      const fadeCol = new THREE.Color(hc).lerp(new THREE.Color(def.skin), 0.45).getHex();
+      skull.add(hairShell(headR * 1.02, fadeCol, 1.0));
+      skull.add(hairShell(headR * 1.05, hc, 0.72, { y: 0.015 }));
+      break;
+    }
+    case 'shortgray':
+      skull.add(hairShell(headR * 1.04, hc, 1.12, { sy: 0.88 }));
+      break;
+    case 'bald':
+    case 'cap':
+      break;
+  }
+
+  // beard
+  switch (def.beard) {
+    case 'full': {
+      const len = def.beardLength ?? 0.5;
+      const beard = jawShell(headR * 1.06, bc, 1.7, 0.86);
+      beard.position.set(0, 0.02, 0.015);
+      skull.add(beard);
+      skull.add(sph(0.1 + 0.06 * len, bc, {
+        y: -(0.14 + 0.12 * len), z: 0.13, sy: 0.9 + 0.35 * len, sx: 0.95
+      }));
+      skull.add(box(0.22, 0.06, 0.06, bc, { y: -0.1, z: headR * 0.9 }));
+      break;
+    }
+    case 'goatee':
+      skull.add(box(0.2, 0.05, 0.05, bc, { y: -0.1, z: headR * 0.88 }));
+      skull.add(box(0.045, 0.1, 0.05, bc, { x: -0.095, y: -0.16, z: headR * 0.82 }));
+      skull.add(box(0.045, 0.1, 0.05, bc, { x: 0.095, y: -0.16, z: headR * 0.82 }));
+      skull.add(sph(0.085, bc, { y: -0.24, z: headR * 0.7, sy: 0.85 }));
+      break;
+    case 'mustache':
+      skull.add(box(0.19, 0.04, 0.05, bc, { y: -0.098, z: headR * 0.88 }));
+      break;
+    case 'stubble':
+    case 'none':
+      break;
+  }
+
+  // rectangular glasses
+  if (def.glasses) {
+    const gc = def.glasses.color;
+    const t = 0.014 * def.glasses.weight;
+    const gy = 0.05;
+    const gz = headR * 0.94;
+    const lensW = 0.17;
+    const lensH = 0.125;
+    for (const sx of [-1, 1]) {
+      const cx = sx * 0.103;
+      skull.add(box(lensW, t, 0.02, gc, { x: cx, y: gy + lensH / 2, z: gz }));
+      skull.add(box(lensW, t, 0.02, gc, { x: cx, y: gy - lensH / 2, z: gz }));
+      skull.add(box(t, lensH + t, 0.02, gc, { x: cx - sx * (lensW / 2), y: gy, z: gz }));
+      skull.add(box(t, lensH + t, 0.02, gc, { x: cx + sx * (lensW / 2), y: gy, z: gz }));
+      skull.add(box(t, 0.018, 0.26, gc, { x: sx * headR * 0.92, y: gy + 0.02, z: headR * 0.4 }));
+    }
+    skull.add(box(0.05, 0.016, 0.02, gc, { y: gy + 0.02, z: gz }));
+  }
+
+  // signature hat
+  if (def.hat) {
+    const { hat, spinner } = makeHat(def.hat, headR);
+    hat.position.y = headR * (HAT_BASE[def.hat] + HAIR_PAD[def.hair]);
+    skull.add(hat);
+    if (spinner) head.userData.hatSpinner = spinner;
+  }
+
+  skull.scale.set(fw, fl, 1);
+  skull.position.y = headY;
+  head.add(skull);
+
+  // neck
+  head.add(cyl(0.085, 0.098, 0.18, shade(skin, -0.05), { y: headY - headR * fl - 0.02 }));
+
+  return head;
+}
+
 /**
- * The hero. power picks proportions + colors:
- * small/big use a red cap + blue overalls, fire uses white cap + red overalls.
+ * The hero. power picks proportions; def picks the head and outfit.
+ * Fire form always switches to the classic white shirt + red overalls so the
+ * power state stays readable, whoever is playing.
  */
-export function makeHero(power: PowerState): THREE.Group {
-  const capCol = power === 'fire' ? 0xf0efe0 : 0xe03c28;
-  const shirtCol = capCol;
-  const overallCol = power === 'fire' ? 0xe03c28 : 0x3858c8;
+export function makeHero(power: PowerState, def: CharacterDef = CLASSIC_BRO): THREE.Group {
+  const classic = def.id === 'bro' || def.hair === 'cap';
+  const fire = power === 'fire';
+  const capCol = fire ? 0xf0efe0 : 0xe03c28;
+  const shirtCol = fire ? 0xf0efe0 : classic ? 0xe03c28 : def.shirtColor;
+  const overallCol = fire ? 0xe03c28 : def.overalls ?? 0x3858c8;
+  const skin = classic ? HERO_COLORS.skin : def.skin;
   const small = power === 'small';
 
   const legH = small ? 0.2 : 0.32;
@@ -81,20 +431,58 @@ export function makeHero(power: PowerState): THREE.Group {
   const btnR = sph(0.035, HERO_COLORS.button, { x: torsoW * 0.26, y: legH + torsoH * 0.62, z: 0.19 });
   torso.add(overall, shirt, strapL, strapR, btnL, btnR);
 
-  const head = new THREE.Group();
+  // outfit details (skipped in fire form, which uses the classic suit)
+  if (!classic && !fire) {
+    const ac = def.shirtAccent ?? shade(def.shirtColor, 0.3);
+    const chestY = legH + torsoH * 0.78;
+    switch (def.shirt) {
+      case 'stripes':
+        for (const dy of [-0.06, 0, 0.06]) {
+          torso.add(box(torsoW * 0.95, 0.028, 0.325, ac, { y: chestY + dy }));
+        }
+        torso.add(box(0.16, 0.05, 0.06, def.shirtColor, { y: legH + torsoH + 0.01, z: 0.12, rx: 0.5 }));
+        break;
+      case 'polo':
+        torso.add(box(0.16, 0.05, 0.08, shade(def.shirtColor, 0.12), { y: legH + torsoH + 0.005, z: 0.1, rx: 0.4 }));
+        torso.add(box(0.03, torsoH * 0.3, 0.012, shade(def.shirtColor, -0.25), { y: chestY, z: 0.165 }));
+        break;
+      case 'zip':
+        torso.add(box(0.025, torsoH * 0.42, 0.012, 0x8a8a92, { y: chestY, z: 0.165 }));
+        torso.add(box(0.14, 0.05, 0.07, def.shirtAccent ?? 0xffffff, { y: legH + torsoH + 0.005, z: 0.09, rx: 0.4 }));
+        break;
+      case 'blazer':
+        torso.add(box(0.16, torsoH * 0.44, 0.012, ac, { y: chestY, z: 0.165 }));
+        torso.add(box(0.07, torsoH * 0.32, 0.02, shade(def.shirtColor, 0.15), { x: -0.11, y: chestY + 0.02, z: 0.16, rz: 0.25 }));
+        torso.add(box(0.07, torsoH * 0.32, 0.02, shade(def.shirtColor, 0.15), { x: 0.11, y: chestY + 0.02, z: 0.16, rz: -0.25 }));
+        break;
+      case 'jacket':
+        torso.add(box(0.22, 0.07, 0.16, shade(def.shirtColor, 0.1), { y: legH + torsoH + 0.01, z: 0.04 }));
+        torso.add(box(0.025, torsoH * 0.42, 0.012, shade(def.shirtColor, -0.3), { y: chestY, z: 0.165 }));
+        break;
+      default:
+        break;
+    }
+  }
+
+  let head: THREE.Group;
   const headY = legH + torsoH + headR * 0.82;
-  const face = sph(headR, HERO_COLORS.skin, { y: headY });
-  const nose = sph(0.075, shade(HERO_COLORS.skin, -0.08), { y: headY - 0.02, z: headR * 0.92 });
-  const eyeL = sph(0.055, 0xffffff, { x: -0.1, y: headY + 0.05, z: headR * 0.78, sz: 0.6 });
-  const eyeR = sph(0.055, 0xffffff, { x: 0.1, y: headY + 0.05, z: headR * 0.78, sz: 0.6 });
-  const pupilL = sph(0.028, 0x181818, { x: -0.1, y: headY + 0.05, z: headR * 0.92 });
-  const pupilR = sph(0.028, 0x181818, { x: 0.1, y: headY + 0.05, z: headR * 0.92 });
-  const stache = box(0.24, 0.055, 0.06, HERO_COLORS.hair, { y: headY - 0.1, z: headR * 0.82 });
-  const capDome = sph(headR * 1.06, capCol, { y: headY + headR * 0.42, sy: 0.6 });
-  const capBrim = box(0.3, 0.045, 0.22, capCol, { y: headY + headR * 0.4, z: headR * 0.85 });
-  const sideburnL = box(0.06, 0.12, 0.08, HERO_COLORS.hair, { x: -headR * 0.85, y: headY - 0.02 });
-  const sideburnR = box(0.06, 0.12, 0.08, HERO_COLORS.hair, { x: headR * 0.85, y: headY - 0.02 });
-  head.add(face, nose, eyeL, eyeR, pupilL, pupilR, stache, capDome, capBrim, sideburnL, sideburnR);
+  if (classic) {
+    head = new THREE.Group();
+    const face = sph(headR, skin, { y: headY });
+    const nose = sph(0.075, shade(skin, -0.08), { y: headY - 0.02, z: headR * 0.92 });
+    const eyeL = sph(0.055, 0xffffff, { x: -0.1, y: headY + 0.05, z: headR * 0.78, sz: 0.6 });
+    const eyeR = sph(0.055, 0xffffff, { x: 0.1, y: headY + 0.05, z: headR * 0.78, sz: 0.6 });
+    const pupilL = sph(0.028, 0x181818, { x: -0.1, y: headY + 0.05, z: headR * 0.92 });
+    const pupilR = sph(0.028, 0x181818, { x: 0.1, y: headY + 0.05, z: headR * 0.92 });
+    const stache = box(0.24, 0.055, 0.06, HERO_COLORS.hair, { y: headY - 0.1, z: headR * 0.82 });
+    const capDome = sph(headR * 1.06, capCol, { y: headY + headR * 0.42, sy: 0.6 });
+    const capBrim = box(0.3, 0.045, 0.22, capCol, { y: headY + headR * 0.4, z: headR * 0.85 });
+    const sideburnL = box(0.06, 0.12, 0.08, HERO_COLORS.hair, { x: -headR * 0.85, y: headY - 0.02 });
+    const sideburnR = box(0.06, 0.12, 0.08, HERO_COLORS.hair, { x: headR * 0.85, y: headY - 0.02 });
+    head.add(face, nose, eyeL, eyeR, pupilL, pupilR, stache, capDome, capBrim, sideburnL, sideburnR);
+  } else {
+    head = makeCustomHead(def, headR, headY);
+  }
 
   const body = new THREE.Group();
   body.add(legL, legR, armL, armR, torso, head);
@@ -107,7 +495,10 @@ export function makeHero(power: PowerState): THREE.Group {
   body.position.y = -pivot;
   flip.add(body);
 
-  const g = group({ body, flip, legL, legR, armL, armR, torso, head }, flip);
+  const parts: Parts = { body, flip, legL, legR, armL, armR, torso, head };
+  const hatSpin = head.userData.hatSpinner as THREE.Object3D | undefined;
+  if (hatSpin) parts.hatSpin = hatSpin;
+  const g = group(parts, flip);
   g.userData.flipPivot = pivot;
   return g;
 }

@@ -15,7 +15,7 @@ export const touchState = {
 /** Physical key codes we listen to (KeyboardEvent.code values). */
 const CODES = [
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
-  'KeyA', 'KeyD', 'KeyW', 'KeyS',
+  'KeyA', 'KeyD', 'KeyW', 'KeyS', 'KeyC',
   'Space', 'KeyZ', 'KeyX', 'KeyM', 'KeyP',
   'ShiftLeft', 'ShiftRight', 'Escape', 'Enter'
 ] as const;

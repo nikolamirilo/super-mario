@@ -4,7 +4,7 @@ import { audio } from './audio';
 import { saves } from './save';
 import { App } from './engine/core';
 import { GameScene } from './scenes3d/GameScene';
-import { LevelSelectScene, ResultScene, TitleScene } from './scenes3d/menus';
+import { CharacterSelectScene, LevelSelectScene, ResultScene, TitleScene } from './scenes3d/menus';
 
 // Browsers require a user gesture before audio can start.
 const unlock = (): void => audio.unlock();
@@ -20,6 +20,7 @@ const uiRoot = document.getElementById('ui') as HTMLDivElement;
 
 const app = new App(container, uiRoot);
 app.register('title', () => new TitleScene());
+app.register('chars', () => new CharacterSelectScene());
 app.register('select', () => new LevelSelectScene());
 app.register('game', () => new GameScene());
 app.register('result', () => new ResultScene());

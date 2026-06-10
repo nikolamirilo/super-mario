@@ -8,6 +8,8 @@ import { PHYSICS as P, RULES } from '../config';
 import { audio } from '../audio';
 import { InputManager } from '../input';
 import { PowerState } from '../types';
+import { characterById } from '../characters';
+import { saves } from '../save';
 import { Entity, GameCtx } from './base';
 import { makeHero, partsOf } from '../gfx3d/models';
 
@@ -39,9 +41,10 @@ export class Player extends Entity {
   private starHue = 0;
 
   private aura: THREE.Sprite;
+  private character = characterById(saves.get().character);
 
   constructor(ctx: GameCtx, x: number, y: number) {
-    super(ctx, 10, 14, makeHero('small'));
+    super(ctx, 10, 14, makeHero('small', characterById(saves.get().character)));
     this.body.setFeet(x, y);
     this.body.collideWorldX = true;
     this.body.isPlayer = true;
@@ -88,7 +91,7 @@ export class Player extends Entity {
     const old = this.model;
     const rotY = old.rotation.y;
     this.ctx.root.remove(old);
-    this.model = makeHero(this.power);
+    this.model = makeHero(this.power, this.character);
     this.model.rotation.y = rotY;
     this.model.add(this.aura);
     this.ctx.root.add(this.model);
@@ -355,6 +358,12 @@ export class Player extends Entity {
       armL.rotation.x = -2.4;
       armR.rotation.x = -2.4;
       return;
+    }
+
+    // propeller hat spins, faster with speed
+    const hatSpin = parts.hatSpin as THREE.Object3D | undefined;
+    if (hatSpin) {
+      hatSpin.rotation.y += delta * (0.006 + Math.abs(this.body.vx) * 0.00012);
     }
 
     // facing: lean toward the camera a touch for readability

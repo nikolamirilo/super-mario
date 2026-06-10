@@ -51,6 +51,10 @@ On-screen touch controls appear automatically on phones and tablets.
 9. **Magma Works** - lava, firebars and vertical movers
 10. **The King's Keep** - castle gauntlet ending in a boss fight
 
+## Characters
+
+Before starting, pick your hero on the character select screen (press C on the level select to change later). There are seven playable team members, each with a procedurally built 3D likeness (hair, beard, glasses, outfit) that stays on through every power-up; fire form swaps everyone into the classic white and red suit so the power state is always readable. The choice is saved between sessions.
+
 ## Game mechanics
 
 Movement: acceleration and skidding, walk/run speeds, variable jump height, double jump with a mid-air somersault (recharged by landing, wall jumps, stomps and springs), coyote time, jump buffering, wall slide + wall jump, crouching, swim physics in water levels, slippery ice friction, springs, camera lookahead with deadzone.

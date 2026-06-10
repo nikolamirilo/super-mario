@@ -6,6 +6,7 @@ import { LEVEL_COUNT } from '../config';
 import { audio } from '../audio';
 import { saves } from '../save';
 import { keyboard } from '../input';
+import { CHARACTERS, characterById } from '../characters';
 import { GameSceneLike, SceneContext } from '../engine/core';
 import { buildEnvironment, EnvironmentHandles } from '../gfx3d/environment';
 import { makeBlockMesh, makeHero, partsOf } from '../gfx3d/models';
@@ -30,7 +31,7 @@ class Diorama {
     ground.receiveShadow = true;
     this.scene.add(ground);
 
-    this.hero = makeHero('big');
+    this.hero = makeHero('big', characterById(saves.get().character));
     this.hero.position.set(40, -15, 1.2);
     this.hero.rotation.y = 0.5;
     this.hero.visible = withHero;
@@ -61,6 +62,8 @@ class Diorama {
       (parts.armL as THREE.Group).rotation.x = -s * 0.8;
       (parts.armR as THREE.Group).rotation.x = s * 0.8;
       this.hero.position.y = -15 + Math.abs(Math.cos(time * 0.014)) * 0.06;
+      const hatSpin = parts.hatSpin as THREE.Object3D | undefined;
+      if (hatSpin) hatSpin.rotation.y += delta * 0.018;
     }
     for (let i = 0; i < this.blocks.length; i++) {
       this.blocks[i].position.y = -12.7 + Math.sin(time * 0.002 + i) * 0.08;
@@ -112,11 +115,139 @@ export class TitleScene implements GameSceneLike {
     this.started = true;
     audio.unlock();
     audio.sfx('select');
-    this.ctx.switchScene('select');
+    this.ctx.switchScene('chars');
   }
 
   view(): { scene: THREE.Scene; camera: THREE.Camera } {
     return { scene: this.dio.scene, camera: this.dio.camera };
+  }
+}
+
+// -----------------------------------------------------------------------------
+
+/** Pick your hero: rotating 3D figure on a pedestal + DOM info card. */
+export class CharacterSelectScene implements GameSceneLike {
+  private ctx!: SceneContext;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(46, 16 / 9, 0.1, 220);
+  private env: EnvironmentHandles;
+  private figure: THREE.Group | null = null;
+  private idx = 0;
+  private t = 0;
+  private starting = false;
+  private nameEl!: HTMLElement;
+  private roleEl!: HTMLElement;
+  private dotsEl!: HTMLElement;
+
+  constructor() {
+    this.env = buildEnvironment(this.scene, THEMES.grass, 'grass', 480 * 4, 2);
+    const groundGeo = new THREE.BoxGeometry(140, 2, 6);
+    const ground = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ color: 0x52c437 }));
+    ground.position.set(40, -16, -1);
+    ground.receiveShadow = true;
+    this.scene.add(ground);
+    const pedestal = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.0, 1.15, 0.22, 24),
+      new THREE.MeshLambertMaterial({ color: 0xd8d8e0 })
+    );
+    pedestal.position.set(40, -15.11, 1.2);
+    pedestal.receiveShadow = true;
+    pedestal.castShadow = true;
+    this.scene.add(pedestal);
+    this.camera.position.set(40, -13.7, 4.9);
+    this.camera.lookAt(40, -14.25, 0.6);
+  }
+
+  enter(ctx: SceneContext): void {
+    this.ctx = ctx;
+    const savedId = saves.get().character;
+    this.idx = Math.max(0, CHARACTERS.findIndex((c) => c.id === savedId));
+
+    const wrap = document.createElement('div');
+    wrap.className = 'chars-screen';
+    wrap.innerHTML = `
+      <h1>CHOOSE YOUR HERO</h1>
+      <div class="chars-card">
+        <button class="chars-arrow chars-prev">&#9664;</button>
+        <div class="chars-info">
+          <h2 class="chars-name"></h2>
+          <p class="chars-role"></p>
+          <div class="chars-dots"></div>
+        </div>
+        <button class="chars-arrow chars-next">&#9654;</button>
+      </div>
+      <button class="chars-play">PLAY</button>
+      <p class="chars-help">ARROWS CHOOSE &nbsp; ENTER PLAY &nbsp; ESC TITLE</p>`;
+    ctx.ui.appendChild(wrap);
+    this.nameEl = wrap.querySelector('.chars-name')!;
+    this.roleEl = wrap.querySelector('.chars-role')!;
+    this.dotsEl = wrap.querySelector('.chars-dots')!;
+    (wrap.querySelector('.chars-prev') as HTMLButtonElement).addEventListener('click', () => this.cycle(-1));
+    (wrap.querySelector('.chars-next') as HTMLButtonElement).addEventListener('click', () => this.cycle(1));
+    (wrap.querySelector('.chars-play') as HTMLButtonElement).addEventListener('click', () => this.confirm());
+
+    this.apply();
+  }
+
+  exit(): void {
+    this.env.dispose();
+    this.scene.clear();
+  }
+
+  private cycle(dir: number): void {
+    this.idx = (this.idx + dir + CHARACTERS.length) % CHARACTERS.length;
+    audio.sfx('select');
+    this.apply();
+  }
+
+  private apply(): void {
+    const def = CHARACTERS[this.idx];
+    if (this.figure) this.scene.remove(this.figure);
+    this.figure = makeHero('big', def);
+    this.figure.position.set(40, -15, 1.2);
+    this.figure.rotation.y = 0;
+    this.scene.add(this.figure);
+    this.nameEl.textContent = def.name.toUpperCase();
+    this.roleEl.textContent = def.role.toUpperCase();
+    this.dotsEl.innerHTML = CHARACTERS
+      .map((_, i) => `<i class="${i === this.idx ? 'on' : ''}"></i>`)
+      .join('');
+  }
+
+  private confirm(): void {
+    if (this.starting) return;
+    this.starting = true;
+    saves.setCharacter(CHARACTERS[this.idx].id);
+    audio.sfx('powerup');
+    this.ctx.switchScene('select');
+  }
+
+  update(_time: number, delta: number): void {
+    this.t += delta;
+    this.env.update(40, this.t);
+    if (this.figure) {
+      // slow turntable spin with a gentle idle sway
+      this.figure.rotation.y += delta * 0.0011;
+      const parts = partsOf(this.figure);
+      const s = Math.sin(this.t * 0.0035);
+      (parts.armL as THREE.Group).rotation.x = s * 0.1;
+      (parts.armR as THREE.Group).rotation.x = -s * 0.1;
+      (parts.body as THREE.Group).scale.y = 1 + s * 0.012;
+      const hatSpin = parts.hatSpin as THREE.Object3D | undefined;
+      if (hatSpin) hatSpin.rotation.y += delta * 0.01;
+    }
+    if (this.starting) return;
+    if (keyboard.anyJustDown('ArrowLeft', 'KeyA')) this.cycle(-1);
+    else if (keyboard.anyJustDown('ArrowRight', 'KeyD')) this.cycle(1);
+    else if (keyboard.anyJustDown('Enter', 'Space', 'KeyZ')) this.confirm();
+    else if (keyboard.anyJustDown('Escape')) {
+      audio.stopMusic();
+      this.ctx.switchScene('title');
+    }
+  }
+
+  view(): { scene: THREE.Scene; camera: THREE.Camera } {
+    return { scene: this.scene, camera: this.camera };
   }
 }
 
@@ -140,7 +271,7 @@ export class LevelSelectScene implements GameSceneLike {
       <h1>SELECT LEVEL</h1>
       <p class="select-total">BEST TOTAL ${String(totalBest).padStart(6, '0')}${save.beaten ? ' &nbsp;[GAME CLEARED]' : ''}</p>
       <div class="select-grid"></div>
-      <p class="select-help">ARROWS MOVE &nbsp; ENTER PLAY &nbsp; ESC TITLE</p>`;
+      <p class="select-help">ARROWS MOVE &nbsp; ENTER PLAY &nbsp; C CHARACTER &nbsp; ESC TITLE</p>`;
     ctx.ui.appendChild(wrap);
 
     const grid = wrap.querySelector('.select-grid')!;
@@ -205,6 +336,9 @@ export class LevelSelectScene implements GameSceneLike {
       audio.sfx('select');
     } else if (keyboard.anyJustDown('Enter', 'Space', 'KeyZ')) {
       this.launch();
+    } else if (keyboard.anyJustDown('KeyC')) {
+      audio.sfx('select');
+      this.ctx.switchScene('chars');
     } else if (keyboard.anyJustDown('Escape')) {
       audio.stopMusic();
       this.ctx.switchScene('title');
