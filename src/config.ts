@@ -1,9 +1,8 @@
 // Global tuning constants. All speeds in px/s, accelerations in px/s^2.
-// Pure data module: no Phaser imports (kept testable in node).
+// Pure data module: no engine imports (kept testable in node).
+// Gameplay logic runs in pixels (16 px = 1 tile = 1 world unit in 3D).
 
 export const TILE = 16;
-export const VIEW_W = 480;
-export const VIEW_H = 272; // 17 tile rows
 export const ROWS = 17;
 
 export const GRAVITY = 1100;
@@ -57,12 +56,6 @@ export const RULES = {
   flagMaxBonus: 5000,
   invulnMsAfterHit: 2000,
   starMs: 10000
-} as const;
-
-export const FONT = {
-  family: '"Press Start 2P", "Courier New", monospace',
-  // Phaser text resolution multiplier so small text stays crisp when scaled
-  res: 3
 } as const;
 
 export const SAVE_KEY = 'super-pixel-bros-v1';

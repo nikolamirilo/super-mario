@@ -1,7 +1,7 @@
 {
-  "name": "super-pixel-bros",
+  "name": "super-pixel-bros-3d",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "A production-ready Mario-style 3D platformer with 10 levels, built with Three.js + TypeScript",
   "type": "module",
   "scripts": {

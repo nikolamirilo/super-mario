@@ -251,7 +251,11 @@ export function makeSpiky(): THREE.Group {
     sph(0.08, 0x8a4410, { x: 0, y: 0.05, z: -0.12, sy: 0.6 })
   );
   body.add(dome, base, spikes, eyeL, eyeR, pupL, pupR, feet);
-  return group({ body }, body);
+  // built facing +Z; orient forward = +X like the other walkers
+  body.rotation.y = -Math.PI / 2;
+  const orient = new THREE.Group();
+  orient.add(body);
+  return group({ body: orient }, orient);
 }
 
 export function makeBullet(): THREE.Group {
@@ -299,7 +303,11 @@ export function makeBoss(): THREE.Group {
   const footL = sph(0.2, shade(skinCol, -0.1), { x: -0.3, y: 0.12, z: 0.16, sy: 0.55 });
   const footR = sph(0.2, shade(skinCol, -0.1), { x: 0.3, y: 0.12, z: 0.16, sy: 0.55 });
   body.add(belly, shell, spikes, head, armL, armR, footL, footR);
-  return group({ body, head }, body);
+  // built facing +Z; orient forward = +X like the other walkers
+  body.rotation.y = -Math.PI / 2;
+  const orient = new THREE.Group();
+  orient.add(body);
+  return group({ body: orient, head }, orient);
 }
 
 // -----------------------------------------------------------------------------

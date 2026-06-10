@@ -1,37 +1,26 @@
-import Phaser from 'phaser';
-import { GRAVITY, VIEW_H, VIEW_W } from './config';
+// Game bootstrap: renderer + scene registry.
+
 import { audio } from './audio';
-import { BootScene } from './scenes/BootScene';
-import { TitleScene } from './scenes/TitleScene';
-import { LevelSelectScene } from './scenes/LevelSelectScene';
-import { GameScene } from './scenes/GameScene';
-import { UIScene } from './scenes/UIScene';
-import { ResultScene } from './scenes/ResultScene';
+import { saves } from './save';
+import { App } from './engine/core';
+import { GameScene } from './scenes3d/GameScene';
+import { LevelSelectScene, ResultScene, TitleScene } from './scenes3d/menus';
 
 // Browsers require a user gesture before audio can start.
-const unlock = () => audio.unlock();
+const unlock = (): void => audio.unlock();
 window.addEventListener('pointerdown', unlock);
 window.addEventListener('keydown', unlock);
 window.addEventListener('touchend', unlock);
 
-new Phaser.Game({
-  type: Phaser.AUTO,
-  parent: 'game',
-  width: VIEW_W,
-  height: VIEW_H,
-  backgroundColor: '#1a1c2c',
-  pixelArt: true,
-  roundPixels: true,
-  scale: {
-    mode: Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.CENTER_BOTH
-  },
-  physics: {
-    default: 'arcade',
-    arcade: {
-      gravity: { x: 0, y: GRAVITY },
-      debug: false
-    }
-  },
-  scene: [BootScene, TitleScene, LevelSelectScene, GameScene, UIScene, ResultScene]
-});
+const save = saves.load();
+audio.setMuted(save.muted);
+
+const container = document.getElementById('game') as HTMLElement;
+const uiRoot = document.getElementById('ui') as HTMLDivElement;
+
+const app = new App(container, uiRoot);
+app.register('title', () => new TitleScene());
+app.register('select', () => new LevelSelectScene());
+app.register('game', () => new GameScene());
+app.register('result', () => new ResultScene());
+app.start('title');

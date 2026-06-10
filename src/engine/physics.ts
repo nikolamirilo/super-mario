@@ -11,6 +11,9 @@ export type BoxKind = 'solid' | 'oneway' | 'bottomOnly';
 export class SolidBox {
   prevTop: number;
 
+  /** Only the player collides with this box (springs, ride platforms). */
+  playerOnly = false;
+
   constructor(
     public x: number,
     public y: number,
@@ -61,7 +64,7 @@ export class Body {
   allowGravity = true;
   gravityScale = 1;
   /** Symmetric |vy| clamp, like Arcade's maxVelocityY. */
-  maxVelY = P.maxFall;
+  maxVelY: number = P.maxFall;
   bounceY = 0;
 
   /** Master switch: no integration, no collisions, no overlaps. */
@@ -74,6 +77,8 @@ export class Body {
   collideTiles = true;
   collideBoxes = true;
   collideOneways = true;
+  /** Player flag: enables collision with playerOnly boxes. */
+  isPlayer = false;
 
   blocked: BlockedFlags = { up: false, down: false, left: false, right: false };
   /** Owner of the surface we landed on this step (platform riding, springs). */
@@ -277,6 +282,7 @@ export class PhysicsWorld {
   private resolveBoxesX(body: Body): void {
     for (const box of this.boxes) {
       if (!box.enabled || box.kind !== 'solid') continue;
+      if (box.playerOnly && !body.isPlayer) continue;
       if (!body.intersects(box)) continue;
       // ignore degenerate side contact when standing exactly on top
       if (body.bottom - box.top < EPS || box.bottom - body.top < EPS) continue;
@@ -297,6 +303,8 @@ export class PhysicsWorld {
       // falling or resting: solids and one-way platforms
       for (const box of this.boxes) {
         if (!box.enabled || box.kind === 'bottomOnly') continue;
+        if (box.kind === 'oneway' && !body.collideOneways) continue;
+        if (box.playerOnly && !body.isPlayer) continue;
         if (!body.intersects(box) || body.bottom <= box.top) continue;
         // land only when we came from above (one-ways track the box's own
         // motion so a rising platform keeps carrying its rider)
@@ -312,6 +320,7 @@ export class PhysicsWorld {
       // rising: solids block, hidden blocks only react to head bumps
       for (const box of this.boxes) {
         if (!box.enabled || box.kind === 'oneway') continue;
+        if (box.playerOnly && !body.isPlayer) continue;
         if (!body.intersects(box)) continue;
         if (body.top < box.bottom && body.bottom > box.bottom) {
           const overlapX =

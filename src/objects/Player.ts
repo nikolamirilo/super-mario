@@ -1,25 +1,25 @@
-import Phaser from 'phaser';
-import { GRAVITY, PHYSICS as P, RULES } from '../config';
+// The hero: full movement set ported 1:1 from the 2D version (acceleration,
+// skid, variable jump, coyote time, jump buffering, wall slide + wall jump,
+// crouch, swim, power states, star + damage invulnerability), now driving a
+// 3D puppet with procedural animation.
+
+import * as THREE from 'three';
+import { PHYSICS as P, RULES } from '../config';
 import { audio } from '../audio';
 import { InputManager } from '../input';
 import { PowerState } from '../types';
+import { Entity, GameCtx } from './base';
+import { makeHero, partsOf } from '../gfx3d/models';
 
-/**
- * The hero. Implements the full advanced movement set:
- * acceleration/skid, run button, variable jump height, coyote time, jump
- * buffering, wall slide + wall jump, crouching, swim physics, power states
- * (small / big / fire), star invincibility and damage invulnerability.
- */
-export class Player extends Phaser.Physics.Arcade.Sprite {
-  declare body: Phaser.Physics.Arcade.Body;
+type Pose = 'idle' | 'run' | 'jump' | 'crouch' | 'swim' | 'dead';
 
+export class Player extends Entity {
   power: PowerState = 'small';
   alive = true;
   controlled = true;
   facing: 1 | -1 = 1;
   inWater = false;
   crouching = false;
-  /** Ground friction multiplier from the level theme (ice < 1). */
   frictionScale = 1;
 
   invulnUntil = 0;
@@ -27,47 +27,67 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private coyoteUntil = 0;
   private jumpBufferUntil = 0;
   private jumpCutDone = true;
-  private runAnimTimer = 0;
-  private runAnimFrame = 0;
   private wasInWater = false;
   private skidding = false;
   private dustTimer = 0;
+  private runPhase = 0;
+  private starHue = 0;
 
-  constructor(scene: Phaser.Scene, x: number, y: number) {
-    super(scene, x, y, 'h-s-idle');
-    scene.add.existing(this);
-    scene.physics.add.existing(this);
-    this.setOrigin(0.5, 1);
-    this.setDepth(10);
-    this.syncBody();
+  private aura: THREE.Sprite;
+
+  constructor(ctx: GameCtx, x: number, y: number) {
+    super(ctx, 10, 14, makeHero('small'));
+    this.body.setFeet(x, y);
+    this.body.collideWorldX = true;
+    this.body.isPlayer = true;
+    this.body.maxVelY = P.maxFall;
+
+    const auraMat = new THREE.SpriteMaterial({
+      color: 0xf8d020, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    this.aura = new THREE.Sprite(auraMat);
+    this.aura.scale.setScalar(2.2);
+    this.aura.position.y = 0.7;
+    this.model.add(this.aura);
+    this.syncModel();
   }
 
-  private prefix(): string {
-    return this.power === 'small' ? 'h-s' : this.power === 'big' ? 'h-b' : 'h-f';
-  }
-
-  syncBody(): void {
-    if (this.power === 'small') {
-      this.body.setSize(10, 14);
-      this.body.setOffset(3, 2);
-    } else if (this.crouching) {
-      this.body.setSize(12, 14);
-      this.body.setOffset(2, 10);
-    } else {
-      this.body.setSize(12, 22);
-      this.body.setOffset(2, 2);
-    }
-    this.body.setMaxVelocityY(P.maxFall);
+  private syncBody(): void {
+    if (this.power === 'small') this.body.resize(10, 14);
+    else if (this.crouching) this.body.resize(12, 14);
+    else this.body.resize(12, 22);
   }
 
   setPower(p: PowerState, silent = false): void {
     this.power = p;
     this.crouching = this.crouching && p !== 'small';
     this.syncBody();
-    this.applyTexture(true);
+    this.rebuildModel();
     if (!silent) {
-      this.scene.tweens.add({ targets: this, alpha: 0.3, yoyo: true, repeat: 3, duration: 60 });
+      // brief white blink: hide/show pulse
+      let n = 0;
+      const blink = (): void => {
+        if (n++ >= 7) {
+          this.model.visible = true;
+          return;
+        }
+        this.model.visible = !this.model.visible;
+        this.ctx.timeline.delayedCall(60, blink);
+      };
+      blink();
     }
+  }
+
+  private rebuildModel(): void {
+    const old = this.model;
+    const rotY = old.rotation.y;
+    this.ctx.root.remove(old);
+    this.model = makeHero(this.power);
+    this.model.rotation.y = rotY;
+    this.model.add(this.aura);
+    this.ctx.root.add(this.model);
+    this.syncModel();
   }
 
   hasStar(time: number): boolean {
@@ -108,36 +128,37 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.controlled = false;
     audio.stopMusic();
     audio.sfx('die');
-    this.setTexture('h-s-dead');
-    this.setFlipX(false);
-    this.body.checkCollision.none = true;
-    this.body.setAllowGravity(true);
-    this.body.setVelocity(0, -360);
-    this.setDepth(100);
-    this.scene.events.emit('player-died');
+    this.body.collisions = false;
+    this.body.allowGravity = true;
+    this.body.vx = 0;
+    this.body.vy = -360;
+    this.ctx.events.emit('player-died');
   }
 
   bounce(strong: boolean): void {
-    this.body.setVelocityY(strong ? -P.stompBounceHeld : -P.stompBounce);
+    this.body.vy = strong ? -P.stompBounceHeld : -P.stompBounce;
   }
 
   springLaunch(): void {
-    this.body.setVelocityY(-P.springVel);
+    this.body.vy = -P.springVel;
     this.jumpCutDone = true; // springs are full launches
     audio.sfx('spring');
   }
 
   update(inp: InputManager, time: number, delta: number): void {
-    if (!this.alive) return;
+    if (!this.alive) {
+      this.animate('dead', time, delta);
+      return;
+    }
     if (!this.controlled) {
-      this.applyTexture(false);
+      this.animate(this.poseFor(true), time, delta);
       return;
     }
 
     const dt = delta / 1000;
     const body = this.body;
     const grounded = body.blocked.down;
-    const vx = body.velocity.x;
+    const vx = body.vx;
     const wantLeft = inp.left();
     const wantRight = inp.right();
     const running = inp.runHeld();
@@ -145,16 +166,16 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     // --- Water state transitions ---
     if (this.inWater !== this.wasInWater) {
       audio.sfx('splash');
-      this.scene.events.emit('player-splash', this.x, this.y);
+      this.ctx.fx.splash(this.x, this.y - 6);
       this.wasInWater = this.inWater;
       this.jumpCutDone = true;
     }
     if (this.inWater) {
-      body.setGravityY(-GRAVITY * (1 - P.waterGravityScale));
-      body.setMaxVelocityY(P.waterMaxFall);
+      body.gravityScale = P.waterGravityScale;
+      body.maxVelY = P.waterMaxFall;
     } else {
-      body.setGravityY(0);
-      body.setMaxVelocityY(P.maxFall);
+      body.gravityScale = 1;
+      body.maxVelY = P.maxFall;
     }
 
     // --- Crouch ---
@@ -166,7 +187,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     // --- Horizontal movement ---
     const maxSpeed = this.inWater ? P.waterMaxMove : running ? P.maxRun : P.maxWalk;
-    const accel = (grounded ? P.accelGround * this.frictionScale : P.accelAir);
+    const accel = grounded ? P.accelGround * this.frictionScale : P.accelAir;
     const dir = (wantLeft ? -1 : 0) + (wantRight ? 1 : 0);
     this.skidding = false;
 
@@ -175,70 +196,68 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       if (vx * dir < -20 && grounded) {
         // skid: turning against momentum
         this.skidding = true;
-        body.setVelocityX(vx + P.skidDecel * this.frictionScale * dir * dt);
+        body.vx = vx + P.skidDecel * this.frictionScale * dir * dt;
         this.dustTimer -= delta;
         if (this.dustTimer <= 0) {
           this.dustTimer = 50;
-          this.scene.events.emit('player-dust', this.x, this.y);
+          this.ctx.fx.dust(this.x, this.y);
         }
       } else {
-        body.setVelocityX(Phaser.Math.Clamp(vx + accel * dir * dt, -maxSpeed, maxSpeed));
+        body.vx = clamp(vx + accel * dir * dt, -maxSpeed, maxSpeed);
       }
     } else {
       // decelerate
       const drag = (grounded ? P.dragGround * this.frictionScale : 140) * dt;
-      if (Math.abs(vx) <= drag) body.setVelocityX(0);
-      else body.setVelocityX(vx - Math.sign(vx) * drag);
+      if (Math.abs(vx) <= drag) body.vx = 0;
+      else body.vx = vx - Math.sign(vx) * drag;
     }
     // soft clamp when over max (e.g. released run at speed)
-    if (Math.abs(body.velocity.x) > maxSpeed) {
-      body.setVelocityX(Phaser.Math.Clamp(
-        body.velocity.x - Math.sign(body.velocity.x) * 200 * dt, -P.maxRun, P.maxRun
-      ));
+    if (Math.abs(body.vx) > maxSpeed) {
+      body.vx = clamp(body.vx - Math.sign(body.vx) * 200 * dt, -P.maxRun, P.maxRun);
     }
 
     // --- Jumping ---
-    // JustDown is consumed on read, so sample it exactly once per frame.
     const jumpPressedNow = inp.jumpPressed();
     if (grounded) this.coyoteUntil = time + P.coyoteMs;
     if (jumpPressedNow) this.jumpBufferUntil = time + P.bufferMs;
 
     if (this.inWater) {
       if (jumpPressedNow) {
-        body.setVelocityY(-P.swimVel);
+        body.vy = -P.swimVel;
         audio.sfx('jump');
-        this.scene.events.emit('player-bubble', this.x, this.y - 10);
+        this.ctx.fx.bubble(this.x, this.y - 10);
       }
     } else {
       const canJump = grounded || time < this.coyoteUntil;
       if (time < this.jumpBufferUntil && canJump) {
-        const speedFactor = Math.min(1, Math.abs(body.velocity.x) / P.maxRun);
-        body.setVelocityY(-(P.jumpVel + P.jumpRunBonus * speedFactor));
+        const speedFactor = Math.min(1, Math.abs(body.vx) / P.maxRun);
+        body.vy = -(P.jumpVel + P.jumpRunBonus * speedFactor);
         this.jumpBufferUntil = 0;
         this.coyoteUntil = 0;
         this.jumpCutDone = false;
         audio.sfx('jump');
       }
       // variable jump height
-      if (!this.jumpCutDone && !inp.jumpHeld() && body.velocity.y < -60) {
-        body.setVelocityY(body.velocity.y * P.jumpCutFactor);
+      if (!this.jumpCutDone && !inp.jumpHeld() && body.vy < -60) {
+        body.vy *= P.jumpCutFactor;
         this.jumpCutDone = true;
       }
-      if (body.velocity.y >= 0) this.jumpCutDone = true;
+      if (body.vy >= 0) this.jumpCutDone = true;
 
       // --- Wall slide and wall jump ---
       const pushingWall =
         (body.blocked.left && wantLeft) || (body.blocked.right && wantRight);
-      if (!grounded && pushingWall && body.velocity.y > 0) {
-        if (body.velocity.y > P.wallSlideMaxFall) body.setVelocityY(P.wallSlideMaxFall);
+      if (!grounded && pushingWall && body.vy > 0) {
+        if (body.vy > P.wallSlideMaxFall) body.vy = P.wallSlideMaxFall;
         this.dustTimer -= delta;
         if (this.dustTimer <= 0) {
           this.dustTimer = 90;
-          this.scene.events.emit('player-dust', this.x + (body.blocked.left ? -5 : 5), this.y - 8);
+          this.ctx.fx.dust(this.x + (body.blocked.left ? -5 : 5), this.y - 8);
         }
         if (time < this.jumpBufferUntil) {
           const away = body.blocked.left ? 1 : -1;
-          body.setVelocity(P.wallJumpVx * away, -P.wallJumpVy);
+          body.vx = P.wallJumpVx * away;
+          body.vy = -P.wallJumpVy;
           this.facing = away as 1 | -1;
           this.jumpBufferUntil = 0;
           this.jumpCutDone = false;
@@ -247,44 +266,117 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       }
     }
 
-    // --- Star effects ---
+    // --- Star aura ---
+    const auraMat = this.aura.material as THREE.SpriteMaterial;
     if (this.hasStar(time)) {
-      const hue = (time * 0.0012) % 1;
-      this.setTint(Phaser.Display.Color.HSLToColor(hue, 1, 0.7).color);
+      this.starHue = (time * 0.0012) % 1;
+      auraMat.color.setHSL(this.starHue, 1, 0.7);
+      auraMat.opacity = 0.4 + 0.15 * Math.sin(time * 0.02);
+      if (Math.random() < 0.5) this.ctx.fx.starTrail(this.x, this.y - 8);
     } else if (this.starUntil > 0) {
       this.starUntil = 0;
-      this.clearTint();
+      auraMat.opacity = 0;
       audio.tempoScale = 1;
     }
 
     // --- Invulnerability flicker ---
     if (time < this.invulnUntil) {
-      this.setAlpha(Math.floor(time / 70) % 2 === 0 ? 0.35 : 1);
-    } else if (this.alpha !== 1) {
-      this.setAlpha(1);
+      this.model.visible = Math.floor(time / 70) % 2 !== 0;
+    } else if (!this.model.visible) {
+      this.model.visible = true;
     }
 
-    this.applyTexture(grounded, delta);
+    this.animate(this.poseFor(grounded), time, delta);
   }
 
-  private applyTexture(grounded: boolean, delta = 16): void {
-    const pre = this.prefix();
-    let key: string;
-    if (this.crouching && this.power !== 'small') {
-      key = `${pre}-crouch`;
-    } else if (!grounded && !this.inWater) {
-      key = `${pre}-jump`;
-    } else if (Math.abs(this.body.velocity.x) > 12 || (this.inWater && !this.body.blocked.down)) {
-      this.runAnimTimer -= delta * Math.max(0.6, Math.abs(this.body.velocity.x) / P.maxWalk);
-      if (this.runAnimTimer <= 0) {
-        this.runAnimTimer = 90;
-        this.runAnimFrame = (this.runAnimFrame + 1) % 2;
+  private poseFor(grounded: boolean): Pose {
+    if (!this.alive) return 'dead';
+    if (this.crouching && this.power !== 'small') return 'crouch';
+    if (this.inWater && !this.body.blocked.down) return 'swim';
+    if (!grounded) return 'jump';
+    if (Math.abs(this.body.vx) > 12) return 'run';
+    return 'idle';
+  }
+
+  /** Procedural puppet animation. */
+  private animate(pose: Pose, time: number, delta: number): void {
+    const parts = partsOf(this.model);
+    const body = parts.body as THREE.Group;
+    const legL = parts.legL as THREE.Group;
+    const legR = parts.legR as THREE.Group;
+    const armL = parts.armL as THREE.Group;
+    const armR = parts.armR as THREE.Group;
+    const head = parts.head as THREE.Group;
+
+    if (pose === 'dead') {
+      // knocked onto his back, slowly spinning as he flies off
+      body.rotation.x = Math.max(body.rotation.x - delta * 0.005, -1.35);
+      this.model.rotation.y += delta * 0.006;
+      legL.rotation.x = 0.8;
+      legR.rotation.x = 0.5;
+      armL.rotation.x = -2.4;
+      armR.rotation.x = -2.4;
+      return;
+    }
+
+    // facing: lean toward the camera a touch for readability
+    const targetY = this.facing * 0.62;
+    this.model.rotation.y += (targetY - this.model.rotation.y) * 0.25;
+
+    body.rotation.z = 0;
+    body.rotation.x = 0;
+    body.position.y = 0;
+    body.scale.y += (1 - body.scale.y) * 0.3;
+
+    if (pose === 'run') {
+      this.runPhase += delta * 0.012 * Math.max(0.6, Math.abs(this.body.vx) / P.maxWalk);
+      const s = Math.sin(this.runPhase * Math.PI * 2);
+      legL.rotation.x = s * 0.95;
+      legR.rotation.x = -s * 0.95;
+      armL.rotation.x = -s * 0.8;
+      armR.rotation.x = s * 0.8;
+      body.position.y = Math.abs(Math.cos(this.runPhase * Math.PI * 2)) * 0.05;
+      body.rotation.z = this.skidding ? this.facing * 0.3 : -this.facing * 0.0;
+      head.rotation.x = 0;
+      if (this.skidding) {
+        legL.rotation.x = 0.7;
+        legR.rotation.x = -0.4;
+        armL.rotation.x = -1.2;
+        armR.rotation.x = -1.2;
       }
-      key = this.skidding ? `${pre}-jump` : `${pre}-run${this.runAnimFrame}`;
+    } else if (pose === 'jump') {
+      const rising = this.body.vy < -40;
+      legL.rotation.x = rising ? 0.9 : 0.4;
+      legR.rotation.x = rising ? -0.35 : 0.15;
+      armL.rotation.x = rising ? -2.6 : -1.2;
+      armR.rotation.x = rising ? 0.7 : -1.0;
+      head.rotation.x = -0.08;
+    } else if (pose === 'swim') {
+      const s = Math.sin(time * 0.009);
+      legL.rotation.x = s * 0.5 + 0.3;
+      legR.rotation.x = -s * 0.5 + 0.3;
+      armL.rotation.x = -1.4 + s * 0.5;
+      armR.rotation.x = -1.4 - s * 0.5;
+      body.rotation.x = 0.25;
+    } else if (pose === 'crouch') {
+      body.scale.y = 0.62;
+      legL.rotation.x = 0;
+      legR.rotation.x = 0;
+      armL.rotation.x = -0.3;
+      armR.rotation.x = -0.3;
     } else {
-      key = `${pre}-idle`;
+      // idle: subtle breathing
+      const s = Math.sin(time * 0.0035);
+      legL.rotation.x = 0;
+      legR.rotation.x = 0;
+      armL.rotation.x = s * 0.08;
+      armR.rotation.x = -s * 0.08;
+      body.scale.y = 1 + s * 0.012;
+      head.rotation.x = s * 0.04;
     }
-    if (this.texture.key !== key) this.setTexture(key);
-    this.setFlipX(this.facing < 0);
   }
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
 }

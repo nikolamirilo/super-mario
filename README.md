@@ -1,8 +1,8 @@
-# Super Pixel Bros
+# Super Pixel Bros 3D
 
-A production-ready, Mario-style 2D platformer for the browser. Built with **Phaser 3 + TypeScript + Vite**. Ten handcrafted levels, a boss fight, and a full set of advanced platforming mechanics.
+A production-ready, Mario-style platformer for the browser, now rendered in full 3D. Built with **Three.js + TypeScript + Vite**. Ten handcrafted levels, a boss fight, and a complete set of advanced platforming mechanics, played as a classic side-scroller inside a low-poly 3D world with real lighting, shadows, fog and themed scenery.
 
-All art and audio are generated procedurally at runtime (original pixel art and chiptunes, zero binary assets, no copyrighted material).
+All art and audio are generated procedurally at runtime (original low-poly models built from primitives and synthesized chiptunes - zero binary assets, no copyrighted material).
 
 ## Quick start
 
@@ -62,40 +62,58 @@ Enemies: grubs, shellies (stomp into a kickable shell that mows down enemies for
 
 Scoring: stomp combo chains with doubling values, per-level best scores persisted to localStorage, level unlock progression.
 
+## The 3D presentation
+
+Gameplay stays on a 2D plane (the same pixel-based physics the levels were tuned for), while everything renders as real 3D:
+
+- Procedural low-poly character puppets with run/jump/swim/skid animation, built entirely from primitives at runtime
+- Per-theme environments: parallax hills, trees, cacti, icebergs, coral, seaweed, stalactites, castle columns with flickering torches, drifting volumetric-style clouds, stars and moon on dark levels
+- Real-time lighting with soft shadows that follow the camera, plus per-theme fog and gradient skies
+- Translucent animated water volume on swim levels, pulsing emissive lava, glowing firebars and projectiles
+- Instanced-mesh particles: dust, sparks, brick debris, splashes, bubbles and flagpole fireworks
+- Perspective camera with the original deadzone + lookahead follow logic and screen shake
+
 ## Architecture
 
 ```
 src/
-  main.ts            game bootstrap + Phaser config
+  main.ts            bootstrap + scene registry
   config.ts          all tuning constants (physics, rules, scoring)
   levels.ts          10 levels as ASCII screen blocks + theme definitions
   types.ts           shared types
+  session.ts         run state shared between scenes (score, coins, lives)
   audio.ts           WebAudio synth: all SFX + 6 original chiptune tracks
   input.ts           unified keyboard + touch input with edge detection
   save.ts            localStorage persistence with in-memory fallback
-  gfx/
-    sprites.ts       ASCII pixel-art sprite generation (hero, enemies, items)
-    tiles.ts         procedural tiles, parallax backgrounds, UI buttons
+  engine/
+    core.ts          WebGL renderer, fixed-step loop, scene manager
+    physics.ts       AABB platformer physics (Arcade-compatible semantics)
+    timers.ts        scene-local timers and tweens
+  gfx3d/
+    common.ts        primitive part builders, material cache, helpers
+    models.ts        procedural character/item/prop models
+    world.ts         merged static level geometry from the ASCII maps
+    environment.ts   skies, fog, lights, themed background scenery
+    particles.ts     instanced particle pools
   objects/
-    Player.ts        movement, power states, damage, star, swim
+    base.ts          entity base + event bus
+    Player.ts        movement, power states, damage, star, swim, puppet anim
     enemies.ts       Grub, Shelly, Buzz, Plant, Spiky, Bullet, Boss
     items.ts         power-ups, springs, checkpoints
     platforms.ts     moving + falling platforms
     projectiles.ts   fireballs, boss bolts, firebars
-  scenes/
-    BootScene        texture generation + save load
-    TitleScene       animated title
-    LevelSelectScene 10-level map with unlocks and best scores
-    GameScene        level builder, collisions, camera, game flow
-    UIScene          HUD, touch controls, pause menu
-    ResultScene      level clear / game over / victory
+  scenes3d/
+    GameScene.ts     level builder, collisions, camera, game flow
+    menus.ts         title / level select / results over a 3D diorama
+    hud.ts           DOM HUD, touch controls, pause menu, score popups
 tests/
   levels.test.ts     94 level-integrity tests (structure, pairs, reachability)
 ```
 
-Levels are authored as vertical-aligned 17x20 ASCII "screens" concatenated horizontally; the builder merges tile runs into single physics bodies for performance. See the legend at the top of `src/levels.ts` to design new levels.
+Levels are authored as vertical-aligned 17x20 ASCII "screens" concatenated horizontally; physics uses a static solid grid plus dynamic AABBs, and the renderer merges static tiles into a handful of draw calls. See the legend at the top of `src/levels.ts` to design new levels.
 
 ## Notes
 
 - This is an original homage: characters, art, music and level designs are created from scratch for this project.
+- Gameplay logic, level data and tuning constants are shared with the original 2D version (preserved in git history), so the 3D version plays identically.
 - Tested with Node 20+.

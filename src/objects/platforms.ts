@@ -1,106 +1,135 @@
-import Phaser from 'phaser';
+// Moving and falling platforms. Both are one-way solids the player can ride.
 
-/**
- * Moving platform (horizontal or vertical). Driven by velocity so Arcade
- * collision separation works; riders are carried by GameScene using the
- * per-frame delta values.
- */
-export class MovingPlatform extends Phaser.Physics.Arcade.Sprite {
-  declare body: Phaser.Physics.Arcade.Body;
+import * as THREE from 'three';
+import { SolidBox } from '../engine/physics';
+import { box, shade } from '../gfx3d/common';
+import { Entity, GameCtx } from './base';
 
+function platformModel(tiles: number, color: number): THREE.Group {
+  const g = new THREE.Group();
+  const plate = box(tiles, 0.42, 1.7, color, { y: -0.21 });
+  const trim = box(tiles + 0.06, 0.1, 1.74, shade(color, 0.3), { y: -0.05 });
+  g.add(plate, trim);
+  for (let i = 0; i < tiles; i++) {
+    g.add(box(0.1, 0.3, 1.6, shade(color, -0.28), { x: -tiles / 2 + 0.5 + i, y: -0.28 }));
+  }
+  return g;
+}
+
+/** Platform that patrols horizontally or vertically. */
+export class MovingPlatform extends Entity {
   deltaX = 0;
   deltaY = 0;
-  private prevX: number;
-  private prevY: number;
+  boxRef: SolidBox;
   private min: number;
   private max: number;
-  private axis: 'x' | 'y';
   private dir = 1;
   private speed = 38;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, axis: 'x' | 'y', range = 48) {
-    super(scene, x, y, 'mover');
-    scene.add.existing(this);
-    scene.physics.add.existing(this);
-    this.axis = axis;
+  constructor(ctx: GameCtx, x: number, y: number, private axis: 'x' | 'y', range = 48) {
+    // body is unused for physics; the SolidBox is the collider (48x8 px)
+    super(ctx, 48, 8, platformModel(3, 0x9a6a40));
+    this.body.enable = false;
     this.min = (axis === 'x' ? x : y) - range;
     this.max = (axis === 'x' ? x : y) + range;
-    this.prevX = x;
-    this.prevY = y;
-    this.setDepth(5);
-    this.body.setAllowGravity(false);
-    this.body.setImmovable(true);
-    // only collide on top so the player can pass from below on vertical movers
-    this.body.checkCollision.down = false;
-    this.body.checkCollision.left = false;
-    this.body.checkCollision.right = false;
-    if (axis === 'x') this.body.setVelocityX(this.speed);
-    else this.body.setVelocityY(this.speed);
+    this.boxRef = ctx.physics.addBox(new SolidBox(x - 24, y - 4, 48, 8, 'oneway', this));
+    this.boxRef.playerOnly = true;
+    this.syncBoxModel();
   }
 
-  preUpdate(time: number, delta: number): void {
-    super.preUpdate(time, delta);
-    const pos = this.axis === 'x' ? this.x : this.y;
+  tick(delta: number): void {
+    const dt = delta / 1000;
+    const cx = this.boxRef.x + 24;
+    const cy = this.boxRef.y + 4;
+    const pos = this.axis === 'x' ? cx : cy;
     if (pos >= this.max) this.dir = -1;
     else if (pos <= this.min) this.dir = 1;
-    if (this.axis === 'x') this.body.setVelocityX(this.speed * this.dir);
-    else this.body.setVelocityY(this.speed * this.dir);
-    this.deltaX = this.x - this.prevX;
-    this.deltaY = this.y - this.prevY;
-    this.prevX = this.x;
-    this.prevY = this.y;
+    const move = this.speed * this.dir * dt;
+    const nx = this.axis === 'x' ? cx + move : cx;
+    const ny = this.axis === 'y' ? cy + move : cy;
+    this.deltaX = nx - cx;
+    this.deltaY = ny - cy;
+    this.boxRef.moveTo(nx - 24, ny - 4);
+    this.syncBoxModel();
+  }
+
+  private syncBoxModel(): void {
+    this.model.position.set((this.boxRef.x + 24) / 16, -(this.boxRef.y) / 16, 0);
+  }
+
+  destroy(): void {
+    this.ctx.physics.removeBox(this.boxRef);
+    super.destroy();
   }
 }
 
 /** Platform that shakes and falls shortly after being stepped on. */
-export class FallingPlatform extends Phaser.Physics.Arcade.Sprite {
-  declare body: Phaser.Physics.Arcade.Body;
-
+export class FallingPlatform extends Entity {
+  boxRef: SolidBox;
   private homeX: number;
   private homeY: number;
-  private phase: 'idle' | 'shaking' | 'falling' = 'idle';
+  private phase: 'idle' | 'shaking' | 'falling' | 'respawning' = 'idle';
+  private shakeT = 0;
+  private fallVy = 0;
 
-  constructor(scene: Phaser.Scene, x: number, y: number) {
-    super(scene, x, y, 'faller');
-    scene.add.existing(this);
-    scene.physics.add.existing(this);
+  constructor(ctx: GameCtx, x: number, y: number) {
+    super(ctx, 32, 8, platformModel(2, 0x8a5c50));
+    this.body.enable = false;
     this.homeX = x;
     this.homeY = y;
-    this.setDepth(5);
-    this.body.setAllowGravity(false);
-    this.body.setImmovable(true);
-    this.body.checkCollision.down = false;
-    this.body.checkCollision.left = false;
-    this.body.checkCollision.right = false;
+    this.boxRef = ctx.physics.addBox(new SolidBox(x - 16, y - 4, 32, 8, 'oneway', this));
+    this.boxRef.playerOnly = true;
+    this.syncBoxModel();
   }
 
   trigger(): void {
     if (this.phase !== 'idle') return;
     this.phase = 'shaking';
-    this.scene.tweens.add({
-      targets: this,
-      x: this.homeX + 1.5,
-      yoyo: true,
-      repeat: 7,
-      duration: 45,
-      onComplete: () => {
-        if (!this.active) return;
+    this.shakeT = 630;
+  }
+
+  tick(delta: number): void {
+    const dt = delta / 1000;
+    if (this.phase === 'shaking') {
+      this.shakeT -= delta;
+      this.model.position.x = (this.boxRef.x + 16) / 16 + Math.sin(this.shakeT * 0.09) * 0.09;
+      if (this.shakeT <= 0) {
         this.phase = 'falling';
-        this.body.setAllowGravity(true);
-        this.scene.time.delayedCall(2600, () => this.reset());
+        this.fallVy = 0;
+        this.ctx.timeline.delayedCall(2600, () => this.reset());
       }
-    });
+      return;
+    }
+    if (this.phase === 'falling') {
+      this.fallVy = Math.min(this.fallVy + 1100 * dt, 360);
+      this.boxRef.moveTo(this.boxRef.x, this.boxRef.y + this.fallVy * dt);
+      this.syncBoxModel();
+      return;
+    }
+    if (this.phase === 'respawning') {
+      this.model.scale.y += (1 - this.model.scale.y) * 0.2;
+      if (this.model.scale.y > 0.97) {
+        this.model.scale.y = 1;
+        this.phase = 'idle';
+      }
+    }
   }
 
   private reset(): void {
     if (!this.active) return;
-    this.phase = 'idle';
-    this.body.setAllowGravity(false);
-    this.body.setVelocity(0, 0);
-    this.setPosition(this.homeX, this.homeY);
-    this.body.reset(this.homeX, this.homeY);
-    this.body.setImmovable(true);
-    this.setAlpha(0);
-    this.scene.tweens.add({ targets: this, alpha: 1, duration: 350 });
+    this.boxRef.moveTo(this.homeX - 16, this.homeY - 4);
+    this.boxRef.syncPrev();
+    this.syncBoxModel();
+    this.model.scale.y = 0.01;
+    this.phase = 'respawning';
+  }
+
+  private syncBoxModel(): void {
+    this.model.position.set((this.boxRef.x + 16) / 16, -(this.boxRef.y) / 16, 0);
+  }
+
+  destroy(): void {
+    this.ctx.physics.removeBox(this.boxRef);
+    super.destroy();
   }
 }
